@@ -15,9 +15,12 @@
 #     is wrong passes.
 #   * build_and_push_image.yml. The README has no table for it and points to the
 #     file itself. If one is ever added, this fails because there are two input
-#     tables, so that covering it is a decision rather than an oversight.
+#     tables, so that covering it is a decision rather than an oversight. A table
+#     counts as one when its first column is Input or it has a Required column.
 #   * The README's secrets table and the s6 action's README, which have other
 #     columns.
+#   * Whether the table is visible: one inside a comment or a code fence passes.
+#   * The difference between no default and an empty one. Both are an empty cell.
 #
 # Usage: test_fixtures/check-readme-inputs.sh [<readme> <workflow>]
 # Requires: bash, jq and yq (https://github.com/mikefarah/yq), all on GitHub's
@@ -41,6 +44,10 @@ die() {
 
 # --- What the workflow accepts ---------------------------------------------
 json="$(yq -o=json '.on.workflow_call.inputs // {}' "$workflow")" || die "cannot read the inputs of $workflow"
+unprintable="$(jq -r '
+	to_entries[] | select(.value.default | tostring | test("[\u0000-\u001f]")) | .key
+' <<<"$json")" || die "cannot read the inputs of $workflow"
+[[ -z "$unprintable" ]] || die "a table cell cannot show the default of '${unprintable//$'\n'/, }': it has a line break or control character"
 inputs="$(jq -r '
 	to_entries[]
 	| [.key, (.value.required // false), (if .value.default == null then "" else .value.default end)]
@@ -56,7 +63,9 @@ done <<<"$inputs"
 
 # --- What the README documents ---------------------------------------------
 [[ -r "$readme" ]] || die "cannot read $readme"
-headers="$(grep -niE '^[[:space:]]*\|?[[:space:]]*inputs?[[:space:]]*\|' "$readme")" || die "$readme has no input table"
+# Quoting and emphasis are dropped first, so "> | **Input** |" is found as well.
+headers="$(tr -d '>*`' <"$readme" |
+	grep -niE '^[[:space:]]*\|?[[:space:]]*inputs?( names?)?[[:space:]]*\||\|[[:space:]]*required[[:space:]]*(\||$)')" || die "$readme has no input table"
 [[ "$headers" != *$'\n'* ]] || die "$readme has more than one input table, and this check covers only one"
 header_line="${headers%%:*}"
 
@@ -66,32 +75,44 @@ trim() {
 	printf '%s' "${text%"${text##*[![:space:]]}"}"
 }
 
-# split <line>: put a four-column row's trimmed cells in $cells.
+# split <line>: put a four-column row's trimmed cells in $cells. An escaped pipe
+# is text, not a column separator, so it is hidden while splitting.
 cells=()
 split() {
-	local i
-	[[ "$(trim "$1")" =~ ^\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|$ ]] || return 1
+	local i cell row hidden=$'\x1e'
+	row="$(trim "${1//'\|'/$hidden}")"
+	[[ "$row" =~ ^\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|$ ]] || return 1
 	for i in 1 2 3 4; do
-		cells[i - 1]="$(trim "${BASH_REMATCH[i]}")"
+		cell="$(trim "${BASH_REMATCH[i]}")"
+		cells[i - 1]="${cell//$hidden/|}"
 	done
 }
 
 declare -A documented=()
-number="$header_line"
-while IFS= read -r line; do
-	# A blank line ends the table.
-	[[ -n "$(trim "$line")" ]] || break
-	where="$readme:$number"
+number=$((header_line - 1))
+ended=no
+while IFS= read -r line || [[ -n "$line" ]]; do
 	number=$((number + 1))
-	# An escaped pipe is text, not a column separator.
-	split "${line//'\|'/ }" || die "$where: expected a row with four columns"
+	where="$readme:$number"
+	# A blank line ends the table. A row after it would show as plain text.
+	if [[ -z "$(trim "$line")" ]]; then
+		ended=yes
+		continue
+	elif [[ $ended == yes ]]; then
+		[[ "$(trim "$line")" != '|'* ]] || die "$where: a blank line cuts this row off from the table"
+		break
+	fi
+	split "$line" || die "$where: expected a row with four columns"
 
-	if [[ "$where" == "$readme:$header_line" ]]; then
+	if [[ $number -eq $header_line ]]; then
 		[[ "${cells[*]}" == "Input Description Required Default" ]] ||
 			die "$where: the columns must be Input, Description, Required and Default"
 		continue
+	elif [[ $number -eq $((header_line + 1)) ]]; then
+		# Without this row GitHub does not show a table at all.
+		[[ "${cells[*]}" =~ ^:?-+:?\ :?-+:?\ :?-+:?\ :?-+:?$ ]] || die "$where: expected the |---| row under the header"
+		continue
 	fi
-	[[ "${cells[*]}" =~ ^[-:\ ]+$ ]] && continue
 
 	[[ "${cells[0]}" =~ ^\`([A-Za-z0-9_-]+)\`$ ]] || die "$where: '${cells[0]}' is not an input name in backticks"
 	name="${BASH_REMATCH[1]}"
