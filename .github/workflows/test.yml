@@ -140,6 +140,7 @@ jobs:
       - build
       - build_baseimage_test
       - build_base_variant
+      - build_armv7_emulated
       - build_ignored_paths
       - build_needed_selftest
       - base_variant_selftest
@@ -151,6 +152,7 @@ jobs:
           echo "build: ${{ needs.build.result }}"
           echo "build_baseimage_test: ${{ needs.build_baseimage_test.result }}"
           echo "build_base_variant: ${{ needs.build_base_variant.result }}"
+          echo "build_armv7_emulated: ${{ needs.build_armv7_emulated.result }}"
           echo "build_ignored_paths: ${{ needs.build_ignored_paths.result }}"
           echo "build_needed_selftest: ${{ needs.build_needed_selftest.result }}"
           echo "base_variant_selftest: ${{ needs.base_variant_selftest.result }}"
@@ -159,6 +161,7 @@ jobs:
           if [[ "${{ needs.build.result }}" != "success" ]] ||
              [[ "${{ needs.build_baseimage_test.result }}" != "success" ]] ||
              [[ "${{ needs.build_base_variant.result }}" != "success" ]] ||
+             [[ "${{ needs.build_armv7_emulated.result }}" != "success" ]] ||
              [[ "${{ needs.build_ignored_paths.result }}" != "success" ]] ||
              [[ "${{ needs.build_needed_selftest.result }}" != "success" ]] ||
              [[ "${{ needs.base_variant_selftest.result }}" != "success" ]] ||
