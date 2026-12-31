@@ -74,6 +74,39 @@ jobs:
     secrets:
       ghcr_token: ${{ secrets.GITHUB_TOKEN }}
 
+  # Every path is ignored, so on a pull request the build job is skipped and this
+  # call must still end in success: callers' required checks depend on that.
+  # It builds, and so proves nothing about skipping, on a push and on a pull
+  # request that touches this file, ./Dockerfile or a .dockerignore. Its result
+  # is success either way, so to confirm a skip, open the run and look.
+  build_ignored_paths:
+    uses: ./.github/workflows/sdre.yml
+    name: "Skip the build when every change is ignored"
+    with:
+      push_enabled: false
+      ghcr_repo_owner: mikenye
+      ghcr_repo: ${{ github.repository }}
+      build_ignore_paths: |
+        # everything
+        **
+      platform_linux_arm32v7_enabled: false
+      platform_linux_arm64v8_enabled: false
+
+    secrets:
+      ghcr_token: ${{ secrets.GITHUB_TOKEN }}
+
+  # Proves a build is skipped only when every changed file is ignored, and that
+  # anything unexpected builds.
+  build_needed_selftest:
+    name: "Build skipping self-test"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Run the build skipping self-test
+        run: ./test_fixtures/run-build-needed-selftest.sh
+
   # Proves the base variant rewrite handles every reference form and still
   # refuses each input that would otherwise yield a mislabelled "next" image.
   base_variant_selftest:
@@ -107,6 +140,8 @@ jobs:
       - build
       - build_baseimage_test
       - build_base_variant
+      - build_ignored_paths
+      - build_needed_selftest
       - base_variant_selftest
       - verify_s6_selftest
     if: always()
@@ -116,12 +151,16 @@ jobs:
           echo "build: ${{ needs.build.result }}"
           echo "build_baseimage_test: ${{ needs.build_baseimage_test.result }}"
           echo "build_base_variant: ${{ needs.build_base_variant.result }}"
+          echo "build_ignored_paths: ${{ needs.build_ignored_paths.result }}"
+          echo "build_needed_selftest: ${{ needs.build_needed_selftest.result }}"
           echo "base_variant_selftest: ${{ needs.base_variant_selftest.result }}"
           echo "verify_s6_selftest: ${{ needs.verify_s6_selftest.result }}"
 
           if [[ "${{ needs.build.result }}" != "success" ]] ||
              [[ "${{ needs.build_baseimage_test.result }}" != "success" ]] ||
              [[ "${{ needs.build_base_variant.result }}" != "success" ]] ||
+             [[ "${{ needs.build_ignored_paths.result }}" != "success" ]] ||
+             [[ "${{ needs.build_needed_selftest.result }}" != "success" ]] ||
              [[ "${{ needs.base_variant_selftest.result }}" != "success" ]] ||
              [[ "${{ needs.verify_s6_selftest.result }}" != "success" ]]; then
             echo "❌ One or more jobs failed"

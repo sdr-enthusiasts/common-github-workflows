@@ -1,0 +1,36 @@
+---
+name: "Check build needed"
+description: >-
+  Decide whether a pull request can affect the image, given the paths its
+  caller says cannot. Any doubt means build. See check-build-needed.sh for the
+  rules.
+
+inputs:
+  ignore_paths:
+    description: "Newline-separated patterns for files that cannot affect the image"
+    required: true
+  build_file:
+    description: "Dockerfile being built, relative to the repository root"
+    required: true
+  push_enabled:
+    description: "Whether the image will be pushed; a push is never skipped"
+    required: true
+
+outputs:
+  build_needed:
+    description: "'false' when every changed file is ignored, otherwise 'true'"
+    value: ${{ steps.check.outputs.build_needed }}
+
+runs:
+  using: composite
+  steps:
+    - name: Compare the changed files with the ignored paths
+      id: check
+      shell: bash
+      env:
+        IGNORE_PATHS: ${{ inputs.ignore_paths }}
+        BUILD_FILE: ${{ inputs.build_file }}
+        PUSH_ENABLED: ${{ inputs.push_enabled }}
+        PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        CHECK: ${{ github.action_path }}/check-build-needed.sh
+      run: '"$CHECK"'

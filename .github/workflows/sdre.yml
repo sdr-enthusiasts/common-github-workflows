@@ -105,6 +105,27 @@ on:
         type: string
         required: false
         default: ""
+      build_ignore_paths:
+        description: >-
+          Newline-separated paths that cannot affect this image. Start with
+          flake.lock and flake.nix if they only serve the dev shell: updates to
+          them alone are over a third of the commits landing in the repositories
+          that use this workflow. A pull request whose changed files ALL match
+          skips the image build and still reports success; a file that is not
+          listed builds. Empty (the default) always builds. Only list files the
+          Dockerfile never reads: look for 'COPY . .' and
+          '--mount=type=bind,source=./' first. Patterns are case-sensitive and
+          relative to the repository root: 'flake.lock', 'docs/**', '**/*.md'
+          (any depth; '*.md' is the root only). A leading '!', '/' or ':', a '.'
+          or '..' path component, and '**.md', are errors. A build that pushes
+          is never skipped, nor is a change to the Dockerfile being built, any
+          .dockerignore or the workflow that started the run. If another
+          reusable workflow sits between that one and this, do not ignore it.
+          Never use paths or paths-ignore on the calling workflow
+          instead: a required check then stays pending and blocks the merge.
+        type: string
+        required: false
+        default: ""
 
       # --- runtime verification -------------------------------------------
       # A green build used to mean only "the image built". s6-overlay 3.2.3.1
@@ -184,6 +205,8 @@ jobs:
       dockerfile_changes: ${{ steps.workflow_env_dockerfile_changes.outputs.dockerfile_changes }}
       base_variant: ${{ steps.workflow_env_base_variant.outputs.base_variant }}
       digest_id: ${{ steps.export_digest.outputs.digest_id }}
+      # Empty when the caller passes no build_ignore_paths, which means build.
+      build_needed: ${{ steps.workflow_env_build_needed.outputs.build_needed }}
 
     steps:
       # Check out code
@@ -396,8 +419,29 @@ jobs:
             exit 1
           fi
           echo "base_variant=${BASE_VARIANT}" >> "$GITHUB_OUTPUT"
+
+      # Opt-in: does this pull request change anything that can reach the image?
+      # A step here rather than a job of its own, so callers that do not opt in
+      # gain neither a check nor a runner.
+      - name: "check 'build_ignore_paths'"
+        id: workflow_env_build_needed
+        if: ${{ inputs.build_ignore_paths != '' }}
+        uses: $/.github/actions/check-build-needed
+        with:
+          ignore_paths: ${{ inputs.build_ignore_paths }}
+          build_file: ${{ inputs.docker_build_file }}
+          push_enabled: ${{ inputs.push_enabled }}
+
   build:
     name: Build (manifest)
+    # Only an explicit 'false' skips. If the check above fails, this job is
+    # skipped too, but the failed workflows_env job fails the whole call.
+    # A job skipped by `if:` reports success, whereas a workflow filtered out by
+    # `paths` reports nothing and leaves a required check pending forever. A
+    # skipped matrix reports one check under its bare name, so a caller's
+    # required check must be an `if: always()` job over this call, never one of
+    # these legs.
+    if: ${{ needs.workflows_env.outputs.build_needed != 'false' }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
