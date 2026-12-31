@@ -107,6 +107,22 @@ jobs:
       - name: Run the build skipping self-test
         run: ./test_fixtures/run-build-needed-selftest.sh
 
+  # Fails when the README's input table and sdre.yml's inputs disagree, and
+  # proves on broken copies that it still would. It compares names, Required and
+  # Default for sdre.yml only, not descriptions; see check-readme-inputs.sh.
+  readme_inputs:
+    name: "README input table matches sdre.yml"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Compare the table with the workflow
+        run: ./test_fixtures/check-readme-inputs.sh
+
+      - name: Run the comparison's self-test
+        run: ./test_fixtures/run-readme-inputs-selftest.sh
+
   # Proves the base variant rewrite handles every reference form and still
   # refuses each input that would otherwise yield a mislabelled "next" image.
   base_variant_selftest:
@@ -143,6 +159,7 @@ jobs:
       - build_armv7_emulated
       - build_ignored_paths
       - build_needed_selftest
+      - readme_inputs
       - base_variant_selftest
       - verify_s6_selftest
     if: always()
@@ -155,6 +172,7 @@ jobs:
           echo "build_armv7_emulated: ${{ needs.build_armv7_emulated.result }}"
           echo "build_ignored_paths: ${{ needs.build_ignored_paths.result }}"
           echo "build_needed_selftest: ${{ needs.build_needed_selftest.result }}"
+          echo "readme_inputs: ${{ needs.readme_inputs.result }}"
           echo "base_variant_selftest: ${{ needs.base_variant_selftest.result }}"
           echo "verify_s6_selftest: ${{ needs.verify_s6_selftest.result }}"
 
@@ -164,6 +182,7 @@ jobs:
              [[ "${{ needs.build_armv7_emulated.result }}" != "success" ]] ||
              [[ "${{ needs.build_ignored_paths.result }}" != "success" ]] ||
              [[ "${{ needs.build_needed_selftest.result }}" != "success" ]] ||
+             [[ "${{ needs.readme_inputs.result }}" != "success" ]] ||
              [[ "${{ needs.base_variant_selftest.result }}" != "success" ]] ||
              [[ "${{ needs.verify_s6_selftest.result }}" != "success" ]]; then
             echo "❌ One or more jobs failed"
