@@ -6,11 +6,8 @@ Common GitHub workflows used by sdr-enthusiasts' CI/CD workflows.
   - [Build \& Push Docker Images](#build--push-docker-images)
     - [Example](#example)
     - [Inputs](#inputs)
-      - [`get_version_method`](#get_version_method)
-        - [Method: `cargo_toml_file_in_image`](#method-cargo_toml_file_in_image)
-        - [Method: `cargo_toml_file_in_repo`](#method-cargo_toml_file_in_repo)
-        - [Method: `file_in_container`](#method-file_in_container)
-        - [Method: `git_commit_hash_short`](#method-git_commit_hash_short)
+    - [Building on the next Debian release (`base_variant`)](#building-on-the-next-debian-release-base_variant)
+    - [Skipping builds that cannot change the image (`build_ignore_paths`)](#skipping-builds-that-cannot-change-the-image-build_ignore_paths)
     - [Secrets](#secrets)
 
 ## Build & Push Docker Images
@@ -39,95 +36,35 @@ jobs:
 
 ### Inputs
 
-| Input                            | Description                                                                                                | Required | Default                                 |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------- | -------- | --------------------------------------- |
-| `docker_build_context`           | Path to docker build context                                                                               | `false`  | `.`                                     |
-| `docker_build_file`              | Path to the dockerfile within `docker_build_context`                                                       | `false`  | `./Dockerfile`                          |
-| `push_enabled`                   | Set to `true` to push the image                                                                            | `false`  | `false`                                 |
-| `push_destinations`              | Expects `;` separated list containing one or more of `ghcr.io`, `dockerhub`                                | `false`  | `ghcr.io`                               |
-| `dockerhub_profile`              | The dockerhub username/profile/organisation the image should be pushed to                                  | `false`  |                                         |
-| `dockerhub_username`             | The dockerhub username (if different to `dockerhub_profile`). If not given, reverts to `dockerhub_profile` |          |                                         |
-| `dockerhub_repo`                 | The dockerhub repository the image should be pushed to                                                     | `false`  |                                         |
-| `ghcr_repo_owner`                | The github username/profile/organisation the repo to be pushed to belongs to                               | `false`  |                                         |
-| `ghcr_repo`                      | The ghcr.io repository the image should be pushed to                                                       | `false`  |                                         |
-| `platform_linux_arm32v6_enabled` | Set to true to build for the `linux/arm/v6` platform                                                       | `false`  | `false`                                 |
-| `platform_linux_arm32v7_enabled` | Set to true to build for the `linux/arm/v7` platform                                                       | `false`  | `true`                                  |
-| `platform_linux_arm64v8_enabled` | Set to true to build for the `linux/arm64` platform                                                        | `false`  | `true`                                  |
-| `platform_linux_amd64_enabled`   | Set to true to build for the `linux/amd64` platform                                                        | `false`  | `true`                                  |
-| `platform_linux_i386_enabled`    | Set to true to build for the `linux/i386` platform                                                         | `false`  | `false`                                 |
-| `build_enabled`                  | Set to `true` to build images                                                                              | `false`  | `true`                                  |
-| `build_platform_specific`        | Set to `true` to also build platform specific images                                                       | `false`  | `true`                                  |
-| `build_latest`                   | Set to `true` to include a latest tag                                                                      | `false`  | `true`                                  |
-| `build_test`                     | Set to `true` to include a test tag                                                                        | `false`  | `false`                                 |
-| `build_version_specific`         | Set to `true` to include a version tag                                                                     | `false`  | `true`                                  |
-| `get_version_method`             | See below                                                                                                  | `false`  | `file_in_container:file=/IMAGE_VERSION` |
-| `build_nohealthcheck`            | Set to true to build a nohealthcheck version                                                               | `false`  | `true`                                  |
-| `build_with_tmpfs`               | Set to true to use [`docker-on-tmpfs`](https://github.com/marketplace/actions/docker-on-tmpfs)             | `false`  | `false`                                 |
-| `cache_enabled`                  | Utilise the [GitHub action cache](https://github.com/marketplace/actions/cache)                            | `false`  | `false`                                 |
-| `cache_path`                     | Should match the `path:` input to the `actions/cache` step in a previous job                               | `false`  |                                         |
-| `cache_key`                      | Should match the `key:` input to the `actions/cache` step in a previous job                                | `false`  |                                         |
+These are the inputs of `sdre.yml`. The older `build_and_push_image.yml` is kept
+only in case it is needed again; it takes different inputs, which are described
+in that file.
 
-#### `get_version_method`
-
-The syntax is `method[:argument=value]`
-
-##### Method: `cargo_toml_file_in_image`
-
-Takes argument `file`, pointing to a `Cargo.toml` file inside the image. This file does not need to exist in the image before it is built (ie: it can be generated during the build process).
-
-Example:
-
-```yaml
-build_and_push:
-  uses: sdr-enthusiasts/common-github-workflows/.github/workflows/sdre.yml@main
-  with:
-    get_version_method: cargo_toml_file_in_image:file=/Cargo.toml
-```
-
-The syntax above will read the version from the `version =` directive, inside the `[package]` section of `/Cargo.toml` after the image is built.
-
-##### Method: `cargo_toml_file_in_repo`
-
-Takes argument `file`, pointing to a `Cargo.toml` file inside the repo.
-
-Example:
-
-```yaml
-build_and_push:
-  uses: sdr-enthusiasts/common-github-workflows/.github/workflows/sdre.yml@main
-  with:
-    get_version_method: cargo_toml_file_in_repo:file=/Cargo.toml
-```
-
-The syntax above will read the version from the `version =` directive, inside the `[package]` section of `/Cargo.toml` in the repo.
-
-##### Method: `file_in_container`
-
-Takes argument `file`, pointing to a file inside the image. This file does not need to exist in the image before it is built (ie: it can be generated during the build process).
-
-Example:
-
-```yaml
-build_and_push:
-  uses: sdr-enthusiasts/common-github-workflows/.github/workflows/sdre.yml@main
-  with:
-    get_version_method: file_in_container:file=/IMAGE_VERSION
-```
-
-The syntax above will read the contents of the file `/IMAGE_VERSION` after the image is built.
-
-##### Method: `git_commit_hash_short`
-
-Takes no arguments. Will use the first 7 characters from the git commit hash. This is retrieved by running `git rev-parse HEAD` on the checked-out repository.
-
-Example:
-
-```yaml
-build_and_push:
-  uses: sdr-enthusiasts/common-github-workflows/.github/workflows/sdre.yml@main
-  with:
-    get_version_method: git_commit_hash_short
-```
+| Input                            | Description                                                                                                                                                                    | Required | Default        |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- | -------------- |
+| `docker_build_context`           | Path to the docker build context                                                                                                                                               | `false`  | `.`            |
+| `docker_build_file`              | Path to the Dockerfile, relative to the repository root                                                                                                                        | `false`  | `./Dockerfile` |
+| `push_enabled`                   | Set to `true` to push the image                                                                                                                                                | `false`  | `false`        |
+| `push_destinations`              | `;` separated list of push destinations; `ghcr.io` is the only supported value                                                                                                 | `false`  | `ghcr.io`      |
+| `ghcr_repo_owner`                | The GitHub user or organisation the image is pushed to; also the ghcr.io login name                                                                                            | `true`   |                |
+| `ghcr_repo`                      | The ghcr.io repository the image is pushed to, as `owner/name`                                                                                                                 | `true`   |                |
+| `platform_linux_arm32v7_enabled` | Set to `true` to build for `linux/arm/v7`                                                                                                                                      | `false`  | `true`         |
+| `platform_linux_arm64v8_enabled` | Set to `true` to build for `linux/arm64`                                                                                                                                       | `false`  | `true`         |
+| `platform_linux_amd64_enabled`   | Set to `true` to build for `linux/amd64`                                                                                                                                       | `false`  | `true`         |
+| `build_latest`                   | Set to `true` to publish the `docker_latest_tag` tag, plus `<tag>-build-<run number>`                                                                                          | `false`  | `true`         |
+| `build_baseimage_test`           | Set to `true` to publish a `baseimage-test` tag, built after applying `build_baseimage_url`                                                                                    | `false`  | `false`        |
+| `build_baseimage_url`            | Not a URL: the `PATTERN/REPLACEMENT` of a sed substitution that redirects `FROM`, e.g. `:base/:base-test-pr`. Required when `build_baseimage_test` is `true`, otherwise unused | `false`  |                |
+| `dockerfile_changes`             | The `PATTERN/REPLACEMENT` of a sed substitution applied to the Dockerfile before building                                                                                      | `false`  |                |
+| `docker_latest_tag`              | The tag `build_latest` publishes                                                                                                                                               | `false`  | `latest`       |
+| `base_variant`                   | Debian codename to build on; see [below](#building-on-the-next-debian-release-base_variant)                                                                                    | `false`  |                |
+| `base_variant_exclude`           | SDR-E images `base_variant` leaves as written, comma or space separated                                                                                                        | `false`  |                |
+| `build_ignore_paths`             | See [below](#skipping-builds-that-cannot-change-the-image-build_ignore_paths)                                                                                                  | `false`  |                |
+| `verify_s6_enabled`              | Check the image's s6 services after building; see [the action](.github/actions/verify-s6-services/README.md)                                                                   | `false`  | `true`         |
+| `verify_s6_runtime_platform`     | Platform on which the check also starts the container, or `all`; the others are only inspected                                                                                 | `false`  | `linux/amd64`  |
+| `verify_s6_container_env`        | Newline-separated `KEY=VALUE` pairs to pass to that container                                                                                                                  | `false`  |                |
+| `verify_s6_http_probe`           | URL that must answer from inside that container                                                                                                                                | `false`  |                |
+| `verify_s6_strict_startup`       | Set to `true` to fail when a service is not up, even if it was given no credentials                                                                                            | `false`  | `false`        |
+| `armv7_force_emulation`          | Testing only: build `linux/arm/v7` under QEMU even on a host that runs it natively                                                                                             | `false`  | `false`        |
 
 ### Building on the next Debian release (`base_variant`)
 
@@ -224,7 +161,6 @@ The rules live in `.github/actions/check-build-needed/check-build-needed.sh`;
 
 ### Secrets
 
-| Input             | Description                                                             |
-| ----------------- | ----------------------------------------------------------------------- |
-| `dockerhub_token` | If pushing to dockerhub, this should be a token for `dockerhub_profile` |
-| `ghcr_token`      | If pushing to ghcr.io, this should be a github token                    |
+| Secret       | Description                                                              |
+| ------------ | ------------------------------------------------------------------------ |
+| `ghcr_token` | GitHub token for ghcr.io. The build logs in with it even without pushing |
